@@ -39,6 +39,10 @@
 | POST | /api/user/reset | 公开 | 提交重置密码请求 |
 
 ## 4. OAuth / 第三方登录
+
+> 📖 **详细使用指南**: 请参阅 [OAuth/OIDC 使用指南](./oauth_usage_guide.md)  
+> 💡 **示例代码**: 参见 [OAuth 集成示例](../../examples/oauth-integration/)
+
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
 | GET | /api/oauth/github | 公开 | GitHub OAuth 跳转 |
