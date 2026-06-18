@@ -82,6 +82,10 @@ func InitEnv() {
 	DebugEnabled = os.Getenv("DEBUG") == "true"
 	MemoryCacheEnabled = os.Getenv("MEMORY_CACHE_ENABLED") == "true"
 	IsMasterNode = os.Getenv("NODE_TYPE") != "slave"
+	UserInfoAutoLoginEnabled = GetEnvOrDefaultBool("USERINFO_AUTO_LOGIN_ENABLED", false)
+	UserInfoAutoRegisterEnabled = GetEnvOrDefaultBool("USERINFO_AUTO_REGISTER_ENABLED", true)
+	UserInfoHeaderName = GetEnvOrDefaultString("USERINFO_HEADER_NAME", "userinfo")
+	UserInfoOidcPrefix = GetEnvOrDefaultString("USERINFO_OIDC_PREFIX", "gateway:")
 	TLSInsecureSkipVerify = GetEnvOrDefaultBool("TLS_INSECURE_SKIP_VERIFY", false)
 	if TLSInsecureSkipVerify {
 		if tr, ok := http.DefaultTransport.(*http.Transport); ok && tr != nil {

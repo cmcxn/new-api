@@ -178,6 +178,7 @@ func main() {
 		SameSite: http.SameSiteStrictMode,
 	})
 	server.Use(sessions.Sessions("session", store))
+	server.Use(middleware.UserInfoAutoLogin())
 
 	InjectUmamiAnalytics()
 	InjectGoogleAnalytics()

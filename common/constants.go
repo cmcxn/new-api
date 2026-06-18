@@ -50,6 +50,10 @@ var WeChatAuthEnabled = false
 var TelegramOAuthEnabled = false
 var TurnstileCheckEnabled = false
 var RegisterEnabled = true
+var UserInfoAutoLoginEnabled bool
+var UserInfoAutoRegisterEnabled = true
+var UserInfoHeaderName = "userinfo"
+var UserInfoOidcPrefix = "gateway:"
 
 var EmailDomainRestrictionEnabled = false // 是否启用邮箱域名限制
 var EmailAliasRestrictionEnabled = false  // 是否启用邮箱别名限制
