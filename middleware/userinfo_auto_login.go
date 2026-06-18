@@ -41,12 +41,14 @@ func UserInfoAutoLogin() gin.HandlerFunc {
 		}
 
 		if !common.UserInfoAutoLoginEnabled {
+			logUserInfoAutoLoginSkip(c, fmt.Sprintf("feature disabled, header=%t", hasGatewayUserInfoHeader(c)))
 			c.Next()
 			return
 		}
 
 		rawHeader := strings.TrimSpace(c.GetHeader(common.UserInfoHeaderName))
 		if rawHeader == "" {
+			logUserInfoAutoLoginSkip(c, "header missing")
 			c.Next()
 			return
 		}
@@ -84,6 +86,22 @@ func UserInfoAutoLogin() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+func logUserInfoAutoLoginSkip(c *gin.Context, reason string) {
+	if !shouldLogUserInfoAutoLogin(c) {
+		return
+	}
+	logger.LogInfo(c, fmt.Sprintf("[UserInfoAutoLogin] skipped: %s", reason))
+}
+
+func hasGatewayUserInfoHeader(c *gin.Context) bool {
+	return strings.TrimSpace(c.GetHeader(common.UserInfoHeaderName)) != ""
+}
+
+func shouldLogUserInfoAutoLogin(c *gin.Context) bool {
+	path := c.Request.URL.Path
+	return path == "/api/user/self" || path == "/api/status" || path == "/api/setup"
 }
 
 func ensureSessionUserHeader(c *gin.Context, userID interface{}) {

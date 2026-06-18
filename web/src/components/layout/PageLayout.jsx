@@ -32,7 +32,9 @@ import {
   getLogo,
   getSystemName,
   showError,
+  setUserData,
   setStatusData,
+  updateAPI,
 } from '../../helpers';
 import { UserContext } from '../../context/User';
 import { StatusContext } from '../../context/Status';
@@ -85,6 +87,28 @@ const PageLayout = () => {
     }
   };
 
+  const syncSessionUser = async () => {
+    if (localStorage.getItem('user')) {
+      return;
+    }
+
+    try {
+      const res = await API.get('/api/user/self', {
+        skipErrorHandler: true,
+        disableDuplicate: true,
+      });
+      const { success, data } = res.data;
+      if (success && data) {
+        userDispatch({ type: 'login', payload: data });
+        setUserData(data);
+        updateAPI();
+      }
+    } catch (error) {
+      // Ignore unauthorized responses here. This request only hydrates
+      // the frontend state when the backend has already established a session.
+    }
+  };
+
   const loadStatus = async () => {
     try {
       const res = await API.get('/api/status');
@@ -102,6 +126,7 @@ const PageLayout = () => {
 
   useEffect(() => {
     loadUser();
+    syncSessionUser().catch(console.error);
     loadStatus().catch(console.error);
     let systemName = getSystemName();
     if (systemName) {
