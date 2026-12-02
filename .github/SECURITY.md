@@ -1,15 +1,41 @@
 # Security Policy
 
+> [!IMPORTANT]
+> **Bulk Reporting Policy:** If you need to submit multiple vulnerability reports in bulk, **you must contact us first** ([support@quantumnous.com](mailto:support@quantumnous.com)) to coordinate the submission process. Uncoordinated bulk submissions have caused significant disruption to our team, and we will take the following actions:
+>
+> 1. **All uncoordinated bulk reports will be closed without review.**
+> 2. **Repeated offenders may be blocked** from further submissions.
+>
+> We welcome thorough security research, but please reach out before submitting multiple reports.
+
 ## Supported Versions
 
 We provide security updates for the following versions:
+
 
 | Version | Supported          |
 | ------- | ------------------ |
 | Latest  | :white_check_mark: |
 | Older   | :x:                |
 
+
 We strongly recommend that users always use the latest version for the best security and features.
+
+## Frequently Reported Behaviors That Are Expected
+
+Check this list before submitting a report. If you find a security impact beyond what an entry describes, please [report it privately](#how-to-report).
+
+### Midjourney images can be viewed without signing in
+
+New API lets anyone who has the image link or knows the task ID on that instance view the corresponding image without an account or API key. Keep this in mind when sharing links or task IDs. Turning off `MjForwardUrlEnabled` changes the URL returned to clients; it does not make images private.
+
+This behavior covers viewing the image only. For example, if an unauthenticated caller can also read the task’s private details or modify the task, please report that separately.
+
+### Site content published by the root role
+
+The New API `root` role can publish site content through settings designed for that purpose. For example, the About page supports HTML. A report that only shows this content rendering as intended for visitors does not establish an XSS vulnerability.
+
+Please report cases where someone without permission can control the published content, or where the content bypasses an intended restriction such as HTML sanitization or iframe isolation. Support for HTML does not imply support for arbitrary scripts.
 
 ## Reporting a Vulnerability
 
@@ -23,7 +49,7 @@ To report a security issue, please use the GitHub Security Advisories tab to "[O
 
 Alternatively, you can report via email:
 
-- **Email:** support@quantumnous.com
+- **Email:** [support@quantumnous.com](mailto:support@quantumnous.com)
 - **Subject:** `[SECURITY] Security Vulnerability Report`
 
 ### What to Include
