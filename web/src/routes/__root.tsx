@@ -30,15 +30,20 @@ import { useEffect } from 'react'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeCustomizationProvider } from '@/context/theme-customization-provider'
+import { sanitizeAuthRedirect } from '@/features/auth/lib/auth-redirect'
+import { isLoginChallenge } from '@/features/auth/secure-verification/api'
 import { saveAffiliateCode } from '@/features/auth/lib/storage'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { getSetupStatus } from '@/features/setup/api'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { api } from '@/lib/api'
 import {
+  applyAuthBundle,
   bootstrapAuthentication,
   clearAuthenticatedClientState,
   clearAuthentication,
+  isAuthBundle,
 } from '@/lib/auth-session'
 import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
 import { resolveLegacyRoute } from '@/lib/legacy-route'
@@ -109,6 +114,9 @@ function RootComponent() {
 
 // 同一页面会话内避免重复检查；刷新后重新校验当前服务实例。
 let setupStatusChecked = false
+// Attempt Kong login once per page load so in-app logout stays signed out.
+let kongLoginAttempted = false
+let kongLoginRequest: Promise<unknown> | undefined
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -144,8 +152,49 @@ export const Route = createRootRouteWithContext<{
         }
         setupStatusChecked = true
       }
-    } else {
-      await authBootstrap
+    }
+
+    const authentication = await authBootstrap
+    if (authentication.kind === 'authenticated') {
+      kongLoginAttempted = true
+      return
+    }
+    if (
+      authentication.kind !== 'anonymous' ||
+      !setupStatusChecked ||
+      pathname.startsWith('/setup') ||
+      pathname.startsWith('/oauth/') ||
+      pathname === '/otp' ||
+      useAuthStore.getState().auth.pendingLoginVerification
+    ) {
+      return
+    }
+    if (!kongLoginAttempted) {
+      kongLoginAttempted = true
+      kongLoginRequest = api
+        .post<{ success: boolean; data?: unknown }>('/api/user/login/kong', null, {
+          skipAuthRefresh: true,
+          skipErrorHandler: true,
+        })
+        .then(({ data }) => (data?.success ? data.data : undefined))
+        .catch(() => undefined)
+        .finally(() => {
+          kongLoginRequest = undefined
+        })
+    }
+    const result = await kongLoginRequest
+    const auth = useAuthStore.getState().auth
+    if (auth.session || auth.pendingLoginVerification) return
+    if (isAuthBundle(result)) {
+      applyAuthBundle(result)
+    } else if (isLoginChallenge(result) && result.expires_at * 1000 > Date.now()) {
+      const target = new URL(location.href, window.location.origin)
+      const redirectTo = sanitizeAuthRedirect(
+        pathname === '/sign-in' ? target.searchParams.get('redirect') : location.href,
+        window.location.origin
+      )
+      auth.setPendingLoginVerification({ challenge: result, redirectTo: redirectTo ?? undefined })
+      throw redirect({ to: '/otp', replace: true })
     }
   },
   component: RootComponent,

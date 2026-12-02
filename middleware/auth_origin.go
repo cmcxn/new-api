@@ -16,8 +16,17 @@ import (
 // validation. It never adds CORS response headers and must not be installed on
 // relay routes.
 func SessionCookieOriginGuard() gin.HandlerFunc {
+	return sessionCookieOriginGuard(false)
+}
+
+// RequireSessionCookieOrigin validates the browser origin even in HTTP mode.
+func RequireSessionCookieOrigin() gin.HandlerFunc {
+	return sessionCookieOriginGuard(true)
+}
+
+func sessionCookieOriginGuard(required bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !common.SessionCookieSecure {
+		if !required && !common.SessionCookieSecure {
 			c.Next()
 			return
 		}

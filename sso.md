@@ -1,6 +1,31 @@
 # SSO 集成说明
 
-> 本文记录旧分支的实现。本合并分支已采用上游新版认证，旧的 `userinfo` 请求头自动注册、登录和会话写入均已停用。下文的配置和测试步骤仅适用于旧分支。
+## 合并新版后的配置
+
+在 Kong 认证成功后，清除客户端的同名头，再转发由 Kong 生成的 `userinfo`。网关继续独占应用入口，并转发浏览器的 `Origin` 或 `Referer`。
+
+```env
+USERINFO_AUTO_LOGIN_ENABLED=true
+USERINFO_TRUSTED_KONG_PEERS=192.0.2.10
+USERINFO_AUTO_REGISTER_ENABLED=true
+USERINFO_HEADER_NAME=userinfo
+USERINFO_OIDC_PREFIX=gateway:
+SESSION_COOKIE_SECURE=true
+SESSION_COOKIE_TRUSTED_URL=https://new-api.example.com
+```
+
+将示例 IP 和域名换成部署值。信任列表填写 New API 直接连接到的 Kong 地址，支持逗号分隔的 IP 或 CIDR，应用忽略转发头里声明的来源地址。使用 TLS 保护网关到应用的连接，或将这段连接隔离在受控私网中。
+
+首次打开已初始化的控制台时，浏览器调用 `POST /api/user/login/kong`。服务端按 `gateway:<userId>` 复用已有绑定，或按配置创建普通用户。需要额外认证的账号会进入新版验证流程，验证通过后才建立会话。新注册用户的邮箱需走应用的验证流程，已有账号也只按已绑定的外部 ID 匹配。请为常规 OIDC 的 subject 保留网关前缀命名空间。
+
+## 修改与验证记录
+
+- 新增 `POST /api/user/login/kong`。服务端检查浏览器来源和直连 Kong 地址，按外部用户 ID 查找已绑定账号，再交给新版认证流程签发会话或发起二次验证。
+- 恢复控制台首次打开时的自动注册与登录。新用户以普通角色创建，邮箱仍需单独验证。原有 Kong 绑定继续使用，常规 OIDC 登录保留独立的 subject 命名空间。
+- 在 Docker 镜像 `new-api:kong-sso-20261202` 上，用 SQLite 3.50.4、MySQL 8.4.13 和 PostgreSQL 16.15 验证了自动注册、登录、读取个人资料和重启后复用账号。使用模拟网关请求，真实 Kong 部署尚未联调。
+- 跑过前端类型检查和变更文件的 lint，以及后端来源校验、二次验证、挑战过期与重放回归测试。认证与会话验证参考 OWASP ASVS 5.0.0 的 6.1.3、7.2.1 和 7.2.4。[认证要求](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md) · [会话要求](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x16-V7-Session-Management.md)
+
+以下为旧分支的历史记录，其中间件路径和请求方式仅适用于旧分支。
 
 本文档说明本次在 `new-api` 上新增的基于网关 `userinfo` 请求头的单点登录集成方式，包括：
 

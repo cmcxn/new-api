@@ -2,6 +2,11 @@ package router
 
 import (
 	"net/http"
+	"net/netip"
+	"os"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
 
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
@@ -73,6 +78,33 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.POST("/verify", middleware.UserAuth(), middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("security-verification"), middleware.DisableCache(), controller.UniversalVerify)
 
 		userRoute := apiRouter.Group("/user")
+		if common.UserInfoAutoLoginEnabled {
+			var peers []netip.Prefix
+			for rawPeer := range strings.SplitSeq(os.Getenv("USERINFO_TRUSTED_KONG_PEERS"), ",") {
+				rawPeer = strings.TrimSpace(rawPeer)
+				peer, err := netip.ParsePrefix(rawPeer)
+				if err != nil {
+					addr, addrErr := netip.ParseAddr(rawPeer)
+					if addrErr != nil {
+						common.FatalLog("USERINFO_TRUSTED_KONG_PEERS must contain Kong IP addresses or CIDRs")
+						return
+					}
+					addr = addr.Unmap()
+					peer = netip.PrefixFrom(addr, addr.BitLen())
+				}
+				if peer.Bits() == 0 || peer.Addr().Is4In6() {
+					common.FatalLog("USERINFO_TRUSTED_KONG_PEERS requires specific, unmapped IP addresses or CIDRs")
+					return
+				}
+				peers = append(peers, peer)
+			}
+			header := common.GetEnvOrDefaultString("USERINFO_HEADER_NAME", "userinfo")
+			autoRegister := common.GetEnvOrDefaultBool("USERINFO_AUTO_REGISTER_ENABLED", true)
+			userRoute.POST("/login/kong", middleware.RequireSessionCookieOrigin(), middleware.CriticalRateLimit(), middleware.DisableCache(), anonymousRequestBodyLimit, controller.KongLogin(peers, header, autoRegister))
+		} else {
+			userRoute.POST("/login/kong", middleware.DisableCache(), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+		}
+
 		{
 			userRoute.POST("/auth/refresh", middleware.SessionCookieOriginGuard(), middleware.CriticalRateLimit(), middleware.DisableCache(), controller.RefreshAuth)
 			userRoute.POST("/auth/logout", middleware.SessionCookieOriginGuard(), middleware.CriticalRateLimit(), middleware.DisableCache(), controller.AuthLogout)

@@ -11,12 +11,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/oauth"
 	"github.com/QuantumNous/new-api/service"
@@ -1165,4 +1168,61 @@ func TestOAuthRegistrationPersistsInviter(t *testing.T) {
 			assert.Equal(t, tc.want, stored.InviterId, "login must not reassign the inviter")
 		})
 	}
+}
+
+func TestKongLoginUsesTrustedIdentityAndLoginPolicy(t *testing.T) {
+	existing, _ := setupSecurityEnrollmentTest(t)
+	previousSetup, previousRegister := constant.Setup, common.RegisterEnabled
+	constant.Setup, common.RegisterEnabled = true, true
+	t.Cleanup(func() { constant.Setup, common.RegisterEnabled = previousSetup, previousRegister })
+
+	router := gin.New()
+	router.POST("/api/user/login/kong", KongLogin([]netip.Prefix{netip.MustParsePrefix("192.0.2.10/32")}, "userinfo", true))
+	send := func(peer string, headers ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/user/login/kong", nil)
+		req.RemoteAddr = peer
+		req.Header.Set("X-Forwarded-For", "192.0.2.10")
+		for _, header := range headers {
+			req.Header.Add("userinfo", header)
+		}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+
+	const peer = "192.0.2.10:43210"
+	payload := `{"userInfo":{"userId":"employee-7","userName":"enrollment-user","fullname":"Employee + Name"}}`
+	require.Equal(t, http.StatusForbidden, send("192.0.2.11:43210", payload).Code)
+	require.Equal(t, http.StatusBadRequest, send(peer, payload, payload).Code)
+	require.Equal(t, http.StatusBadRequest, send(peer, `{"userName":"enrollment-user"}`).Code)
+	require.Equal(t, http.StatusNoContent, send(peer).Code)
+
+	first := send(peer, url.QueryEscape(payload))
+	require.Equal(t, http.StatusOK, first.Code)
+	require.NotEmpty(t, first.Result().Cookies())
+	user, err := model.GetKongBoundUser(common.UserInfoOIDCPrefix + "employee-7")
+	require.NoError(t, err)
+	require.NotNil(t, user)
+	assert.NotEqual(t, existing.Id, user.Id)
+	assert.Equal(t, common.RoleCommonUser, user.Role)
+	assert.Equal(t, "Employee + Name", user.DisplayName)
+
+	require.NoError(t, model.DB.Create(&model.TwoFA{UserId: user.Id, Secret: "JBSWY3DPEHPK3PXP", IsEnabled: true}).Error)
+	challenge := send(peer, payload)
+	require.Equal(t, http.StatusOK, challenge.Code)
+	require.Empty(t, challenge.Result().Cookies())
+	var result struct {
+		Success bool                   `json:"success"`
+		Data    service.LoginChallenge `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(challenge.Body.Bytes(), &result))
+	require.True(t, result.Success)
+	require.True(t, result.Data.RequireVerification)
+	require.NotEmpty(t, result.Data.FlowToken)
+	assert.NotContains(t, challenge.Body.String(), "access_token")
+
+	require.NoError(t, model.DB.Model(user).Update("status", common.UserStatusDisabled).Error)
+	assert.Equal(t, http.StatusForbidden, send(peer, payload).Code)
+	require.NoError(t, model.DB.Delete(user).Error)
+	assert.Equal(t, http.StatusForbidden, send(peer, payload).Code)
 }

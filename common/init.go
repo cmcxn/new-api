@@ -68,6 +68,12 @@ func InitEnv() {
 		log.Fatal(err)
 	}
 	initUserSessionSettings()
+	UserInfoAutoLoginEnabled = GetEnvOrDefaultBool("USERINFO_AUTO_LOGIN_ENABLED", false)
+	UserInfoOIDCPrefix = strings.TrimSpace(GetEnvOrDefaultString("USERINFO_OIDC_PREFIX", "gateway:"))
+	if UserInfoAutoLoginEnabled && UserInfoOIDCPrefix == "" {
+		log.Fatal("USERINFO_OIDC_PREFIX must not be empty")
+	}
+
 	if os.Getenv("SQLITE_PATH") != "" {
 		SQLitePath = sqliteDSN(os.Getenv("SQLITE_PATH"))
 	}

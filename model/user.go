@@ -1552,3 +1552,19 @@ func RootUserExists() bool {
 	}
 	return true
 }
+
+// GetKongBoundUser matches only an explicit gateway binding and rejects
+// ambiguous, deleted, or collation-equivalent identities.
+func GetKongBoundUser(binding string) (*User, error) {
+	var users []User
+	if err := DB.Unscoped().Where("oidc_id = ?", binding).Limit(2).Find(&users).Error; err != nil {
+		return nil, err
+	}
+	if len(users) == 0 {
+		return nil, nil
+	}
+	if len(users) != 1 || users[0].DeletedAt.Valid || users[0].OidcId != binding {
+		return nil, errors.New("invalid Kong account binding")
+	}
+	return &users[0], nil
+}
